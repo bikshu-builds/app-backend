@@ -121,6 +121,11 @@ const publicConfigLimiter = rateLimit({
 // Make io accessible to routes if needed
 app.set("io", io);
 
+// Health check route
+app.get("/health", (req, res) => {
+    res.status(200).json({ status: "OK", message: "Server is healthy" });
+});
+
 // routes — login routes have rate limiting applied
 app.use("/api/admin/login", loginLimiter);
 app.use("/api/support-users/login", loginLimiter);
