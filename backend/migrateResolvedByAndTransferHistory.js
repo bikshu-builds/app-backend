@@ -29,7 +29,6 @@ const metadataCollections = [...new Set(
         .filter(Boolean)
 )];
 
-console.log(`\n📦  Found ${metadataCollections.length} metadata collection(s):`, metadataCollections);
 
 let totalFixed = 0;
 
@@ -42,7 +41,6 @@ for (const collName of metadataCollections) {
         resolvedBy: { $exists: true, $not: { $type: "array" } }
     }).toArray();
 
-    console.log(`\n🔧  [${collName}] ${docsToFix.length} doc(s) with resolvedBy as object`);
 
     for (const doc of docsToFix) {
         const old = doc.resolvedBy;
@@ -102,9 +100,8 @@ for (const collName of metadataCollections) {
         { $set: { transferHistory: [[]] } }
     );
 
-    console.log(`   resolvedBy fixed: ${docsToFix.length}, transferHistory fixed: ${transferFixed}`);
+
 }
 
-console.log(`\n✅  Migration complete — ${totalFixed} document(s) updated in total`);
 await mongoose.disconnect();
 process.exit(0);

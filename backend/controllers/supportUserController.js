@@ -446,7 +446,7 @@ export const requestPasswordResetOTP = async (req, res) => {
         }
 
         const otp = generateOTP();
-        const expires = new Date(Date.now() + 1 * 60 * 1000); // 1 minute
+        const expires = new Date(Date.now() + 2 * 60 * 1000); // 2 minutes
 
         user.resetPasswordOTP = otp;
         user.resetPasswordExpires = expires;

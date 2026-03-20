@@ -100,25 +100,14 @@ export const getDashboardStats = async (req, res) => {
                 try {
                     const MetadataModel = getMetadataModel(collectionName);
 
-                    const [total, pending, unresolved, unassigned, needsAssist] = await Promise.all([
-                        MetadataModel.countDocuments(dateQuery),
-                        MetadataModel.countDocuments({ ...dateQuery, status: { $ne: "resolved" } }),
-                        MetadataModel.countDocuments({ ...dateQuery, status: "unresolved" }),
-                        MetadataModel.countDocuments({ ...dateQuery, assignedTo: null }),
-                        MetadataModel.countDocuments({ ...dateQuery, "assistants.0": { $exists: true } }),
+                    const [total, pending, unresolved, resolved, unassigned, needsAssist] = await Promise.all([
+                        MetadataModel.countDocuments({}), // No date filter: All time total
+                        MetadataModel.countDocuments({ status: "pending" }),
+                        MetadataModel.countDocuments({ status: "unresolved" }),
+                        MetadataModel.countDocuments({ status: "resolved" }),
+                        MetadataModel.countDocuments({ assignedTo: null }),
+                        MetadataModel.countDocuments({ "assistants.0": { $exists: true } }),
                     ]);
-
-                    // Index-wise Resolved count: count every entry in resolvedBy that matches our date period
-                    const resolvedAgg = await MetadataModel.aggregate([
-                        { $unwind: "$resolvedBy" },
-                        {
-                            $match: {
-                                "resolvedBy.resolvedAt": dateQuery.createdAt
-                            }
-                        },
-                        { $count: "count" }
-                    ]);
-                    const resolved = resolvedAgg[0]?.count || 0;
 
                     return {
                         projectId: project.projectId,

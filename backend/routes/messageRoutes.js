@@ -18,6 +18,7 @@ import {
     getChatInfo,
     toggleMessageReaction,
     submitChatRating,
+    requestChatRating,
 } from "../controllers/messageController.js";
 import { authAll } from "../middleware/authAll.js";
 import { authAdminOrSupportUser } from "../middleware/authAdminOrSupportUser.js";
@@ -41,6 +42,9 @@ router.patch("/project/:projectId/chat/:chatId/status", authAdminOrSupportUser, 
 
 // Submit chat rating
 router.post("/:projectId/:chatId/rating", authAll, submitChatRating);
+
+// Request chat rating (Support/Admin only)
+router.post("/project/:projectId/chat/:chatId/request-rating", authAdminOrSupportUser, checkProjectAccess, requestChatRating);
 
 // Toggle chat pin status
 router.patch("/project/:projectId/chat/:chatId/pin", authAdminOrSupportUser, checkProjectAccess, toggleChatPin);

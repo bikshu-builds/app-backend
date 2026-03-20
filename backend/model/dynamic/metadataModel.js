@@ -116,9 +116,9 @@ const metadataSchema = new mongoose.Schema(
         // On resolve, the current session entry is archived here and originalAssignedTo is cleared.
         originalAssigneeHistory: {
             type: [[{
-                agentId:    { type: String },
-                agentName:  { type: String },
-                chatId:     { type: String },
+                agentId: { type: String },
+                agentName: { type: String },
+                chatId: { type: String },
                 assignedAt: { type: Date, default: Date.now }
             }]],
             default: [],
@@ -161,7 +161,17 @@ const metadataSchema = new mongoose.Schema(
                 chatId: { type: String },
                 resolvedAt: { type: Date, default: Date.now },
                 durationString: { type: String },
-                rating: { type: Number, default: null, min: 1, max: 5 },
+            }
+        ],
+
+        // History of all ratings given in the chat
+        ratings: [
+            {
+                rating: { type: Number, min: 1, max: 5 },
+                chatId: { type: String },
+                userId: { type: String, default: null }, // Support user ID
+                username: { type: String, default: null }, // Support user Name
+                ratedAt: { type: Date, default: Date.now }
             }
         ],
 
@@ -194,7 +204,7 @@ const metadataSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
-        
+
         lastMessageDetails: {
             timestamp: { type: Date, default: null },
             senderRole: { type: String, enum: ["student", "support", "admin", "system", null], default: null },
@@ -218,6 +228,18 @@ const metadataSchema = new mongoose.Schema(
         pendingRatingCount: {
             type: Number,
             default: 0
+        },
+        // Whether a rating has been explicitly requested for the current cycle
+        ratingRequested: {
+            type: Boolean,
+            default: false
+        },
+        // Rating submitted via support-requested flow (before or without resolution)
+        latestRating: {
+            type: Number,
+            default: null,
+            min: 1,
+            max: 5
         },
     },
     { timestamps: true }

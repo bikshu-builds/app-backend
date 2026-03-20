@@ -134,7 +134,7 @@ export const startAutoResolveCron = (io) => {
                             assignedTo: null,
                             originalAssignedTo: null,
                             assistants: [],
-                            pendingRatingCount: (chat.pendingRatingCount || 0) + 1,
+                            // pendingRatingCount: (chat.pendingRatingCount || 0) + 1, // REMOVED
                             lastMessageDetails: null
                         };
 
@@ -231,7 +231,7 @@ export const startAutoResolveCron = (io) => {
                             messageType: 'text',
                             message: widgetText,
                             status: 'sent',
-                            showRating: true,
+                            showRating: false, // NO auto-rating
                             createdAt: resolvedAtTime
                         });
 
@@ -252,7 +252,7 @@ export const startAutoResolveCron = (io) => {
                                     ...resolvedMsg.toObject(),
                                     _id: String(resolvedMsg._id),
                                     message: widgetText,
-                                    showRating: true
+                                    showRating: false
                                 };
 
                                 // ── 6a. WIDGET: Send rating message ──

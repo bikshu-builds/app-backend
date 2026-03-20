@@ -1414,7 +1414,7 @@
             modalImg.src = url;
             modal.style.display = 'flex';
             // Trigger reflow for transition
-            modal.offsetHeight; 
+            modal.offsetHeight;
             modal.classList.add('active');
         }
     }
@@ -1549,7 +1549,9 @@
             sysMsg.className = "chattie-system-message";
             sysMsg.style.cssText = "background: #f1f5f9; color: #64748b; font-size: 11px; padding: 4px 12px; border-radius: 9999px; text-align: center; margin: 8px 0;";
             sysMsg.textContent = text;
-            messageGroup.appendChild(sysMsg);
+            if (text !== "Support has requested a rating" && !text.startsWith("Rating from student:")) {
+                messageGroup.appendChild(sysMsg);
+            }
 
             // MANDATORY RATING BLOCK
             if (showRating) {
@@ -1557,171 +1559,186 @@
             }
 
             // --- VISITOR RATING INJECTION ---
-            if (text && (text.includes("Your chat is resolved") || text === "Resolved conversation")) {
-                // If backend flagged this as ratable (within pending count)
-                if (showRating) {
-                    const ratingContainer = document.createElement("div");
-                    ratingContainer.id = `rating-block-${messageId}`;
-                    ratingContainer.style.cssText = `
-                        background: white;
-                        border: 1px solid #e2e8f0;
-                        border-radius: 12px;
-                        padding: 12px;
-                        margin-top: 8px;
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        gap: 4px;
-                        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-                        width: 90%;
-                        max-width: 250px;
-                    `;
+            if (showRating) {
+                const ratingContainer = document.createElement("div");
+                ratingContainer.id = `rating-block-${messageId}`;
+                ratingContainer.style.cssText = `
+                    background: white;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 12px;
+                    padding: 16px;
+                    margin: 8px auto;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    gap: 12px;
+                    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                    width: 90%;
+                    max-width: 280px;
+                    animation: chattie-slide-in 0.3s ease-out;
+                `;
 
-                    const ratingTitle = document.createElement("div");
-                    ratingTitle.style.cssText = "font-size: 12px; font-weight: 600; color: #334155; text-align: center;";
-                    ratingTitle.innerText = "Rate our support team";
-                    ratingContainer.appendChild(ratingTitle);
+                const ratingTitle = document.createElement("div");
+                ratingTitle.style.cssText = "font-size: 16px; font-weight: 600; color: #334155; text-align: center; margin-bottom: 4px;";
+                ratingTitle.innerText = "Rate our support team";
+                ratingContainer.appendChild(ratingTitle);
 
-                    const starsWrapper = document.createElement("div");
-                    starsWrapper.style.cssText = "display: flex; gap: 4px; cursor: pointer;";
+                const starsWrapper = document.createElement("div");
+                starsWrapper.style.cssText = "display: flex; gap: 8px; cursor: pointer; justify-content: center; width: 100%;";
 
-                    const textLabel = document.createElement("div");
-                    textLabel.style.cssText = "font-size: 11px; color: #64748b; min-height: 0; margin-top: 0;";
-                    // Kept div but removed labels logic mapping to ensure no descriptive text appears
+                const textLabel = document.createElement("div");
+                textLabel.style.cssText = "font-size: 11px; color: #64748b; min-height: 0; margin-top: 0;";
 
-                    // === NEW: Submit Button ===
-                    const submitBtn = document.createElement("button");
-                    submitBtn.innerText = "Submit";
-                    submitBtn.style.cssText = `
-                    background: #4f46e5;
+                // === NEW: Submit Button ===
+                const submitBtn = document.createElement("button");
+                submitBtn.innerText = "Submit";
+                submitBtn.style.cssText = `
+                    background: #a5a2f3;
                     color: white;
                     border: none;
-                    border-radius: 6px;
-                    padding: 6px 12px;
-                    font-size: 11px;
-                    font-weight: 500;
+                    border-radius: 10px;
+                    padding: 8px 24px;
+                    font-size: 14px;
+                    font-weight: 600;
                     cursor: pointer;
                     margin-top: 4px;
-                    transition: background 0.2s;
+                    transition: all 0.2s;
                     opacity: 0.5;
                     pointer-events: none;
+                    box-shadow: 0 2px 4px rgba(165, 162, 243, 0.3);
                 `;
-                    submitBtn.onmouseenter = () => submitBtn.style.background = "#4338ca";
-                    submitBtn.onmouseleave = () => submitBtn.style.background = "#4f46e5";
+                submitBtn.onmouseenter = () => { if (submitBtn.style.pointerEvents !== 'none') submitBtn.style.background = "#9491e6"; };
+                submitBtn.onmouseleave = () => { if (submitBtn.style.pointerEvents !== 'none') submitBtn.style.background = "#a5a2f3"; };
 
-                    let currentRating = 0;
-                    let isSubmitted = false;
-                    const starElements = [];
+                let currentRating = 0;
+                let isSubmitted = false;
+                const starElements = [];
 
-                    const emojiMap = {
-                        1: "😡",
-                        2: "😠",
-                        3: "😐",
-                        4: "😊",
-                        5: "😍",
-                    };
+                const emojiMap = {
+                    1: "😡",
+                    2: "😠",
+                    3: "😐",
+                    4: "😊",
+                    5: "😍",
+                };
 
-                    for (let i = 1; i <= 5; i++) {
-                        const star = document.createElement("div");
-                        star.style.cssText = "font-size: 28px; cursor: pointer; transition: transform 0.1s; opacity: 0.5;";
-                        star.innerText = emojiMap[i];
+                for (let i = 1; i <= 5; i++) {
+                    const star = document.createElement("div");
+                    star.style.cssText = "font-size: 28px; cursor: pointer; transition: all 0.2s; opacity: 0.5; filter: grayscale(50%);";
+                    star.innerText = emojiMap[i];
 
-                        star.addEventListener('mouseenter', () => {
-                            if (isSubmitted) return;
-                            updateStars(i, true);
-                        });
-
-                        star.addEventListener('mouseleave', () => {
-                            if (isSubmitted) return;
-                            updateStars(currentRating, false);
-                        });
-
-                        star.addEventListener('click', () => {
-                            if (isSubmitted) return;
-                            currentRating = i;
-                            updateStars(currentRating, false);
-
-                            // Enable submit button
-                            submitBtn.style.opacity = '1';
-                            submitBtn.style.pointerEvents = 'auto';
-                        });
-
-                        starElements.push(star);
-                        starsWrapper.appendChild(star);
-                    }
-
-                    // === NEW: Submit Action ===
-                    submitBtn.addEventListener('click', async () => {
-                        if (isSubmitted || currentRating === 0) return;
-
-                        isSubmitted = true;
-                        starsWrapper.style.opacity = '0.7';
-                        starsWrapper.style.cursor = 'default';
-                        submitBtn.style.opacity = '0.5';
-                        submitBtn.style.pointerEvents = 'none';
-                        submitBtn.innerText = "Submitting...";
-
-                        try {
-                            const token = secureStorage.getItem(storageKeys.token);
-                            const headers = { 'Content-Type': 'application/json' };
-                            if (token) headers["Authorization"] = `Bearer ${token}`;
-
-                            const res = await fetch(`${API_BASE}/api/messages/${projectId}/${chatId}/rating`, {
-                                method: 'POST',
-                                headers: headers,
-                                body: JSON.stringify({ rating: currentRating })
-                            });
-
-                            if (res.ok) {
-                                // Successfully rated! Backend handles the count decrement.
-                                enableMessagingAfterRating();
-
-                                ratingTitle.innerText = "Thank you for rating!";
-                                ratingTitle.style.color = "#10b981";
-                                textLabel.innerText = "";
-                                submitBtn.style.display = "none";
-
-                                // Remove block after 2 seconds
-                                setTimeout(() => {
-                                    ratingContainer.style.opacity = "0";
-                                    ratingContainer.style.transform = "scale(0.95)";
-                                    ratingContainer.style.transition = "all 0.3s ease";
-                                    setTimeout(() => {
-                                        ratingContainer.remove();
-                                    }, 300);
-                                }, 2000);
-
-                            } else {
-                                ratingTitle.innerText = "Failed to submit.";
-                                ratingTitle.style.color = "#ef4444";
-                                submitBtn.innerText = "Submit";
-                                isSubmitted = false;
-                            }
-                        } catch (err) {
-                            console.error("Failed rating submit", err);
-                            ratingTitle.innerText = "Error saving rating.";
-                            submitBtn.innerText = "Submit";
-                            isSubmitted = false;
-                        }
+                    star.addEventListener('mouseenter', () => {
+                        if (isSubmitted) return;
+                        updateStars(i, true);
                     });
 
-                    function updateStars(val, isHover) {
-                        starElements.forEach((el, idx) => {
-                            if (idx + 1 === val) {
-                                el.style.opacity = "1";
-                                el.style.transform = isHover ? "scale(1.2)" : "scale(1.15)";
+                    star.addEventListener('mouseleave', () => {
+                        if (isSubmitted) return;
+                        updateStars(currentRating, false);
+                    });
+
+                    star.addEventListener('click', () => {
+                        if (isSubmitted) return;
+                        currentRating = i;
+                        updateStars(currentRating, false);
+
+                        // Enable submit button
+                        submitBtn.style.opacity = '1';
+                        submitBtn.style.pointerEvents = 'auto';
+                    });
+
+                    starElements.push(star);
+                    starsWrapper.appendChild(star);
+                }
+
+                // === Submit Action ===
+                submitBtn.addEventListener('click', async () => {
+                    if (isSubmitted || currentRating === 0) return;
+
+                    isSubmitted = true;
+                    starsWrapper.style.opacity = '0.7';
+                    starsWrapper.style.cursor = 'default';
+                    submitBtn.style.opacity = '0.5';
+                    submitBtn.style.pointerEvents = 'none';
+                    submitBtn.innerText = "Submitting...";
+
+                    try {
+                        const token = secureStorage.getItem(storageKeys.token);
+                        const headers = { 'Content-Type': 'application/json' };
+                        if (token) headers["Authorization"] = `Bearer ${token}`;
+
+                        const response = await fetch(`${API_BASE}/api/messages/${projectId}/${chatId}/rating`, {
+                            method: 'POST',
+                            headers: headers,
+                            body: JSON.stringify({ rating: currentRating })
+                        });
+
+                        const res = await response.json();
+
+                        if (res.success) {
+                            // Successfully rated!
+                            enableMessagingAfterRating();
+
+                            ratingTitle.innerText = "Thank you for rating!";
+                            ratingTitle.style.color = "#10b981";
+                            textLabel.innerText = "";
+                            submitBtn.style.display = "none";
+
+                            // Remove block after 2 seconds
+                            setTimeout(() => {
+                                ratingContainer.style.opacity = "0";
+                                ratingContainer.style.transform = "scale(0.95)";
+                                ratingContainer.style.transition = "all 0.3s ease";
+                                setTimeout(() => {
+                                    ratingContainer.remove();
+                                }, 300);
+                            }, 2000);
+
+                        } else {
+                            ratingTitle.innerText = res.message || "Failed to submit.";
+                            ratingTitle.style.color = "#ef4444";
+                            submitBtn.innerText = "Submit";
+                            submitBtn.style.opacity = '1';
+                            submitBtn.style.pointerEvents = 'auto';
+                            isSubmitted = false;
+                        }
+                    } catch (err) {
+                        console.error("Failed rating submit", err);
+                        ratingTitle.innerText = "Error saving rating.";
+                        submitBtn.innerText = "Submit";
+                        submitBtn.style.opacity = '1';
+                        submitBtn.style.pointerEvents = 'auto';
+                        isSubmitted = false;
+                    }
+                });
+
+                function updateStars(val, isHover) {
+                    starElements.forEach((el, idx) => {
+                        if (idx + 1 === val) {
+                            el.style.opacity = "1";
+                            el.style.filter = "grayscale(0%)";
+                            el.style.transform = isHover ? "scale(1.2)" : "scale(1.15)";
+                        } else {
+                            // If something is selected, highlight only that.
+                            // If hover, highlight hover and below? No, emojis are discrete.
+                            // User image shows only the selected/hovered one is prominent.
+                            if (val > 0 && idx + 1 !== val) {
+                                el.style.opacity = "0.3";
+                                el.style.filter = "grayscale(80%)";
+                                el.style.transform = "scale(0.9)";
                             } else {
                                 el.style.opacity = "0.5";
+                                el.style.filter = "grayscale(50%)";
                                 el.style.transform = "scale(1)";
                             }
-                        });
-                    }
-
-                    ratingContainer.appendChild(starsWrapper);
-                    ratingContainer.appendChild(textLabel);
-                    ratingContainer.appendChild(submitBtn); // Append new button
-                    messageGroup.appendChild(ratingContainer);
+                        }
+                    });
                 }
+
+                ratingContainer.appendChild(starsWrapper);
+                ratingContainer.appendChild(textLabel);
+                ratingContainer.appendChild(submitBtn);
+                messageGroup.appendChild(ratingContainer);
             }
 
             const emailForm = document.getElementById('chattie-inline-form-container');

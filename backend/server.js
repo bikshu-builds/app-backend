@@ -107,6 +107,14 @@ const loginLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
 });
+app.get("/health-app",(req,res)=>{
+    res.status(200).json({
+        status: "success",
+        message: "Server is running",
+        uptime: process.uptime(),
+        timestamp: new Date()
+    });
+});
 
 // HIGH-04: Rate limiting — prevent brute-force enumeration of project IDs
 // on the public widget config endpoint (no auth required on this route)
@@ -120,11 +128,6 @@ const publicConfigLimiter = rateLimit({
 
 // Make io accessible to routes if needed
 app.set("io", io);
-
-// Health check route
-app.get("/health", (req, res) => {
-    res.status(200).json({ status: "OK", message: "Server is healthy" });
-});
 
 // routes — login routes have rate limiting applied
 app.use("/api/admin/login", loginLimiter);

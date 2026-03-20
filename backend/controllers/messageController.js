@@ -228,9 +228,8 @@ export const getMessages = async (req, res) => {
 
                             const deterministicResolvedTime = new Date(resolvedTime).getTime();
 
-                            // A resolution should show stars if it's within the latest "pendingCount" entries
-                            // Usually for auto-resolve, the last one is the ratable one.
-                            const isRatable = pendingCount > 0;
+                            // A resolution should show stars ONLY if it was explicitly requested for this session.
+                            const isRatable = !!metadata.ratingRequested;
 
                             const virtualMsg = {
                                 _id: `virtual_resolved_${chatId}_${deterministicResolvedTime}`,
@@ -536,7 +535,12 @@ export const createMessage = async (req, res) => {
                             {
                                 // Snapshot this session's assistants into permanent history,
                                 // then clear so the new session starts fresh
-                                $set: { status: 'unresolved', assistants: [], isDeleted: false },
+                                $set: {
+                                    status: 'unresolved',
+                                    assistants: [],
+                                    ratingRequested: false,
+                                    pendingRatingCount: 0
+                                },
                                 $push: {
                                     assistantHistory: metadata.assistants || [], // save previous session
                                     transferHistory: [],                         // new transfer session
@@ -686,6 +690,7 @@ export const createMessage = async (req, res) => {
                         }
                     }
                 }
+
                 // ── UPDATE TIMEOUT METADATA (AGENT ONLY) ────────────────
                 // We only update lastMessageDetails when an agent (support/admin) messages.
                 // If a student messages, we leave it exactly as it was (capturing the last agent's details).
@@ -1882,6 +1887,10 @@ export const updateChatStatus = async (req, res) => {
             }
 
             setPayload.pendingRatingCount = (metadata?.pendingRatingCount || 0) + 1;
+        }
+        if (status === 'resolved') {
+            // setPayload.pendingRatingCount = (metadata?.pendingRatingCount || 0) + 1; // REMOVED: No auto-rating on resolve
+            setPayload.ratingRequested = false; // Reset request flag on resolve
             setPayload["lastMessageDetails"] = null; // Clear the auto-resolve timer
             setPayload.assignedTo = null;           // ← clear so UI shows fresh chat
             setPayload.originalAssignedTo = null;   // ← clear so UI shows fresh chat
@@ -1980,7 +1989,7 @@ export const updateChatStatus = async (req, res) => {
                 messageType: 'text',
                 message: 'Resolved conversation', // Standard text for dashboards
                 status: 'sent',
-                showRating: true
+                showRating: false
             });
 
             if (io) {
@@ -2001,7 +2010,7 @@ export const updateChatStatus = async (req, res) => {
                     ...baseMsgObj,
                     _id: `virtual_resolved_${chatId}_${deterministicResolvedTime}`,
                     message: widgetText,
-                    showRating: true // Flag this live resolution as ratable
+                    showRating: false
                 };
                 const widgetMsgToken = encryptMessage(JSON.stringify(widgetMsgObj));
                 // Only emit the duration message to student sockets in the room
@@ -2359,6 +2368,7 @@ export const getChatInfo = async (req, res) => {
             transferHistory: populatedTransferHistory,
             currentSessionTransfers: populatedTransferHistory[populatedTransferHistory.length - 1] || [],
             visitorInfo,
+            helpCycles: metadata.helpCycles || [],
         });
 
     } catch (error) {
@@ -2403,9 +2413,9 @@ export const submitChatRating = async (req, res) => {
             return res.status(404).json({ success: false, message: "Chat metadata not found." });
         }
 
-        // Must have at least one resolution entry to attach a rating to
-        if (!metadata.resolvedBy || metadata.resolvedBy.length === 0) {
-            return res.status(400).json({ success: false, message: "Chat has not been resolved yet." });
+        // Guard: rating must have been explicitly requested by support for this session
+        if (!metadata.ratingRequested) {
+            return res.status(400).json({ success: false, message: "No rating has been requested for this chat session." });
         }
 
         // Attach the rating to the MOST RECENT resolution entry (last item in array)
@@ -2419,8 +2429,42 @@ export const submitChatRating = async (req, res) => {
 
 
         metadata.resolvedBy[lastIndex].rating = numericRating;
+        // Identify the assigned support agent
+        let assignedId = metadata.assignedTo || metadata.originalAssignedTo || null;
+        let assignedUsername = "Unknown";
 
-        // Decrement the pending count (clamped at 0)
+        if (assignedId) {
+            try {
+                let agent = await SupportUser.findById(assignedId).select('username').lean();
+                if (!agent) {
+                    agent = await Admin.findById(assignedId).select('username').lean();
+                }
+                if (agent) {
+                    assignedUsername = agent.username;
+                }
+            } catch (err) {
+                console.error("Error fetching agent username for rating:", err);
+            }
+        }
+
+        // Store the rating in the new ratings array
+        if (!metadata.ratings) {
+            metadata.ratings = [];
+        }
+
+        metadata.ratings.push({
+            rating: numericRating,
+            chatId: chatId,
+            userId: assignedId,
+            username: assignedUsername,
+            ratedAt: new Date()
+        });
+
+        // Always store in latestRating so it's accessible regardless of resolve state
+        metadata.latestRating = numericRating;
+
+        // Reset the request flag and pending count
+        metadata.ratingRequested = false;
         metadata.pendingRatingCount = Math.max(0, (metadata.pendingRatingCount || 1) - 1);
 
         // Save the updated metadata
@@ -2434,6 +2478,26 @@ export const submitChatRating = async (req, res) => {
                 io.to(`user_${String(resolverId)}`).emit('stats_invalidated');
             }
         } catch (_) { }
+        // Create a system message so the UI knows a rating was submitted
+        const MessageModel = getMessageModel(project.collections.messages);
+        const systemMessage = new MessageModel({
+            projectId,
+            chatId,
+            senderType: 'system',
+            message: `Rating from student: ${numericRating} stars`,
+            messageType: 'text',
+            status: 'sent',
+            isHidden: true,
+        });
+        await systemMessage.save();
+
+        // Emit socket event to update the chat UI in real-time
+        const io = req.app.get("io");
+        if (io) {
+            const roomKey = `${projectId}_${chatId}`;
+            const msgToken = encryptMessage(JSON.stringify(systemMessage));
+            io.to(roomKey).emit("new_message", { token: msgToken });
+        }
 
         res.status(200).json({
             success: true,
@@ -2446,6 +2510,7 @@ export const submitChatRating = async (req, res) => {
         res.status(500).json({ success: false, message: "Failed to submit rating." });
     }
 };
+
 // ==================== GET SUPPORT USER PUBLIC INFO ====================
 /**
  * Returns non-sensitive info for a support user (for message info panel)
@@ -2559,4 +2624,112 @@ export const toggleMessageReaction = async (req, res) => {
             message: "Failed to toggle reaction",
         });
     }
-}
+};
+
+// ==================== REQUEST CHAT RATING ====================
+/**
+ * Support user requests a rating from the student
+ * POST /api/messages/project/:projectId/chat/:chatId/request-rating
+ */
+export const requestChatRating = async (req, res) => {
+    try {
+        const { projectId, chatId } = req.params;
+
+        // 1. Load project and models
+        const project = await Project.findOne({ projectId });
+        if (!project) {
+            return res.status(404).json({ success: false, message: "Project not found" });
+        }
+
+        const MetadataModel = getMetadataModel(project.collections.metadata);
+        const MessageModel = getMessageModel(project.collections.messages);
+
+        // 2. Fetch metadata
+        const metadata = await MetadataModel.findOne({ chatId });
+        if (!metadata) {
+            return res.status(404).json({ success: false, message: "Chat metadata not found" });
+        }
+
+        // 3. Validation
+        if (metadata.status === 'resolved') {
+            return res.status(400).json({ success: false, message: "Cannot request rating for a resolved chat." });
+        }
+
+        if (metadata.ratingRequested) {
+            return res.status(400).json({ success: false, message: "Rating already requested for this session." });
+        }
+
+        // Has a rating already been given in the CURRENT session?
+        let lastResolvedAt = null;
+        if (metadata.resolvedBy && metadata.resolvedBy.length > 0) {
+            const lastResolver = metadata.resolvedBy[metadata.resolvedBy.length - 1];
+            if (lastResolver && lastResolver.resolvedAt) {
+                lastResolvedAt = new Date(lastResolver.resolvedAt);
+            }
+        }
+
+        const hasRatedInSession = metadata.ratings && metadata.ratings.some(r => {
+            if (!lastResolvedAt) return true; // Never resolved, so any rating is in current session
+            return new Date(r.ratedAt) > lastResolvedAt;
+        });
+
+        if (hasRatedInSession) {
+            return res.status(400).json({ success: false, message: "A rating has already been submitted for this chat session." });
+        }
+
+        // Ensure there's interaction (student messaged and support replied)
+        const lastCycle = metadata.helpCycles && metadata.helpCycles.length > 0
+            ? metadata.helpCycles[metadata.helpCycles.length - 1]
+            : null;
+
+        if (!lastCycle || !lastCycle.startedAt || !lastCycle.pickedUpAt) {
+            return res.status(400).json({
+                success: false,
+                message: "A rating can only be requested after the support user has replied to a student message."
+            });
+        }
+
+        // 4. Update Metadata
+        metadata.ratingRequested = true;
+        metadata.pendingRatingCount = 1; // Explicitly set to 1 for this request
+        await metadata.save();
+
+        // 5. Create System Message
+        // The widget looks for specific text or flags to show the rating UI.
+        const systemMessage = new MessageModel({
+            projectId,
+            chatId,
+            senderType: 'system',
+            message: "Support has requested a rating",
+            showRating: true, // This flag triggers the UI in the widget
+            isHidden: true,
+        });
+        await systemMessage.save();
+
+        // 6. Emit Sockets
+        const io = req.app.get("io");
+        if (io) {
+            const roomKey = `${projectId}_${chatId}`;
+            // For Support UI (to disable button)
+            const metaToken = encryptMessage(JSON.stringify(metadata));
+            io.to(roomKey).emit("chat_status_updated", { token: metaToken });
+
+            // For Student Widget (to show rating UI)
+            const msgToken = encryptMessage(JSON.stringify(systemMessage));
+            io.to(roomKey).emit("new_message", { token: msgToken });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Rating requested successfully",
+            data: { ratingRequested: true }
+        });
+
+    } catch (error) {
+        console.error("requestChatRating error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to request chat rating",
+        });
+    }
+};

@@ -23,7 +23,7 @@ export const sendOTPEmail = async (to, otp) => {
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e1e1; rounded: 10px;">
                     <h2 style="color: #2563eb; text-align: center;">Password Reset Request</h2>
                     <p>Hello,</p>
-                    <p>You requested a password reset for your support user account. Use the following One-Time Password (OTP) to proceed. This OTP is valid for 1 minute.</p>
+                    <p>You requested a password reset for your support user account. Use the following One-Time Password (OTP) to proceed. This OTP is valid for 2 minutes.</p>
                     <div style="background-color: #f3f4f6; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 5px; color: #1f2937; border-radius: 8px; margin: 20px 0;">
                         ${otp}
                     </div>
